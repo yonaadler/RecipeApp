@@ -50,3 +50,6 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           disable-animations: true
           script: ./gradlew connectedDebugAndroidTest
+      - name: Show failed tests
+        if: failure()
+        run: grep -hA 25 '<failure' -r app/build/outputs/androidTest-results --include='*.xml' || true

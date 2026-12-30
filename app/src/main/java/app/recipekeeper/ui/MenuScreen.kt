@@ -26,24 +26,31 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.layout.LastBaseline
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import app.recipekeeper.R
 import app.recipekeeper.data.MenuCourse
 import app.recipekeeper.data.Recipe
 import app.recipekeeper.data.buildMenu
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 /** [recipes] is null while they are still being read from storage. */
 @Composable
@@ -163,40 +170,8 @@ private fun CourseBlock(course: MenuCourse, onOpen: (Long) -> Unit) {
 /** A dish with its total time where a restaurant would print the price. */
 @Composable
 private fun MenuItem(recipe: Recipe, onClick: () -> Unit) {
-    val dots = MaterialTheme.colorScheme.outline
     Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 8.dp)) {
-        Row(Modifier.fillMaxWidth()) {
-            Text(
-                recipe.title,
-                Modifier.weight(1f, fill = false).alignByBaseline(),
-                style = MaterialTheme.typography.titleLarge,
-            )
-            if (recipe.totalTime.isNotEmpty()) {
-                Text(
-                    "",
-                    Modifier
-                        .weight(0.4f)
-                        .alignByBaseline()
-                        .padding(horizontal = 6.dp)
-                        .drawBehind {
-                            val y = size.height * 0.78f
-                            drawLine(
-                                dots, Offset(0f, y), Offset(size.width, y),
-                                strokeWidth = 1.5.dp.toPx(),
-                                cap = StrokeCap.Round,
-                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(0.1f, 5.dp.toPx())),
-                            )
-                        },
-                    style = MaterialTheme.typography.titleLarge,
-                )
-                Text(
-                    recipe.totalTime,
-                    Modifier.alignByBaseline(),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
+        DishLine(recipe.title, recipe.totalTime)
         if (recipe.description.isNotEmpty()) {
             Text(
                 recipe.description,
@@ -204,6 +179,47 @@ private fun MenuItem(recipe: Recipe, onClick: () -> Unit) {
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+    }
+}
+
+/** The dish, a row of dots from the end of its last line, and the time against the right edge. */
+@Composable
+private fun DishLine(title: String, time: String) {
+    val dots = MaterialTheme.colorScheme.outline
+    var lastLineEnd by remember { mutableFloatStateOf(0f) }
+    Layout(
+        content = {
+            Text(title, style = MaterialTheme.typography.titleLarge, onTextLayout = { lastLineEnd = it.getLineRight(it.lineCount - 1) })
+            Text(time, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(
+                Modifier.drawBehind {
+                    drawLine(
+                        dots,
+                        Offset(0f, size.height / 2),
+                        Offset(size.width, size.height / 2),
+                        strokeWidth = 1.5.dp.toPx(),
+                        cap = StrokeCap.Round,
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(0.1f, 5.dp.toPx())),
+                    )
+                },
+            )
+        },
+    ) { (titleItem, timeItem, dotsItem), constraints ->
+        val width = constraints.maxWidth
+        val gap = 6.dp.roundToPx()
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val timeText = timeItem.measure(loose)
+        val reserved = if (time.isEmpty()) 0 else timeText.width + 28.dp.roundToPx()
+        val titleText = titleItem.measure(loose.copy(maxWidth = (width - reserved).coerceAtLeast(0)))
+        val baseline = titleText[LastBaseline]
+        val dotsStart = lastLineEnd.roundToInt() + gap
+        val dotsWidth = if (time.isEmpty()) 0 else (width - timeText.width - gap - dotsStart).coerceAtLeast(0)
+        val dotsLine = dotsItem.measure(Constraints.fixed(dotsWidth, 2.dp.roundToPx()))
+        layout(width, titleText.height) {
+            titleText.place(0, 0)
+            timeText.place(width - timeText.width, baseline - timeText[LastBaseline])
+            if (dotsWidth > 0) dotsLine.place(dotsStart, baseline - dotsLine.height)
         }
     }
 }
