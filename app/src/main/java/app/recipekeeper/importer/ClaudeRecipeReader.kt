@@ -142,6 +142,11 @@ class ClaudeRecipeReader(apiKey: String, baseUrl: String? = null) {
               such as "For the sauce:", before each part. No other entry may end with a colon.
             - notes: tips, substitutions and storage advice from the source, one per line. Leave out stories and ads.
 
+            A video's transcript often comes from automatic captions. Gather the ingredients from wherever they are
+            mentioned and turn the talk into clear steps. Correct words that were plainly misheard, using the title
+            and the rest of the recipe ("blade the pan" is "deglaze the pan"). Where the cook gives no amount, list
+            the ingredient without one, and say in notes that the video did not give every amount.
+
             Set found to true only when the source really gives a recipe with ingredients. Otherwise set it to false,
             leave the recipe fields empty and say why in problem, in one plain sentence to the reader. If the source
             links to the written recipe, put that address in recipeLink, copied exactly.

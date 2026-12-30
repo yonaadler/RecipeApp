@@ -10,7 +10,7 @@ A personal Android app that turns recipe photos, web pages and YouTube videos in
 
 Reading a recipe uses your own [Claude API key](https://platform.claude.com/settings/keys), entered in the app's settings and stored encrypted on the phone. Everything else works without it.
 
-For videos, the app reads the description, the captions when YouTube provides them, and a recipe page linked in the description.
+For videos, the app opens the video's page in a small browser view, presses "Show transcript" ([`read_video.js`](app/src/main/res/raw/read_video.js)) and reads the text together with the description. If the recipe is only linked in the description, it follows that link. A change to YouTube's page can break the transcript step.
 
 ## Building
 

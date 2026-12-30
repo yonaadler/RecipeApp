@@ -1,9 +1,10 @@
 package app.recipekeeper
 
+import app.recipekeeper.importer.Video
+import app.recipekeeper.importer.VideoWatcher
 import app.recipekeeper.importer.firstUrl
 import app.recipekeeper.importer.isLink
-import app.recipekeeper.importer.parseCaptions
-import app.recipekeeper.importer.parseVideoPage
+import app.recipekeeper.importer.parseVideo
 import app.recipekeeper.importer.parseWebPage
 import app.recipekeeper.importer.youTubeId
 import org.junit.Assert.assertEquals
@@ -62,23 +63,30 @@ class ParsingTest {
     }
 
     @Test
-    fun readsVideoDetailsAndPrefersHumanCaptions() {
-        val video = parseVideoPage(
-            """<script>var ytInitialPlayerResponse = {"videoDetails":{"title":"Soup {easy}","author":"Cook","lengthSeconds":"9",
-            "shortDescription":"1 onion \"big\" }\n2 carrots"},"captions":{"playerCaptionsTracklistRenderer":{"captionTracks":[
-            {"baseUrl":"https://y/auto","kind":"asr"},{"baseUrl":"https://y/human?a=1\u0026b=2"}]}}};var x = {};</script>""",
-        )!!
-        assertEquals("Soup {easy}", video.title)
-        assertEquals("1 onion \"big\" }\n2 carrots", video.description)
-        assertEquals("https://y/human?a=1&b=2", video.captionsUrl)
-        assertNull(parseVideoPage("<html>Before you continue to YouTube</html>"))
+    fun waitsForTheWholeTranscript() {
+        var time = 0L
+        val watcher = VideoWatcher { time }
+        val details = parseVideo("""{"title":"Soup","channel":"Cook","description":"","hasCaptions":true,"transcript":""}""")!!
+        assertFalse(watcher.isComplete(parseVideo("null")))
+        assertFalse(watcher.isComplete(details))
+        assertFalse(watcher.isComplete(details.copy(transcript = "chop")))
+        assertFalse(watcher.isComplete(details.copy(transcript = "chop the onion")))
+        assertTrue(watcher.isComplete(details.copy(transcript = "chop the onion")))
     }
 
     @Test
-    fun joinsCaptions() {
-        val body = """{"events":[{"tStartMs":0},{"segs":[{"utf8":"chop "},{"utf8":"the"}]},{"segs":[{"utf8":"\n"}]},{"segs":[{"utf8":"onion"}]}]}"""
-        assertEquals("chop the onion", parseCaptions(body))
-        assertEquals("", parseCaptions(""))
-        assertEquals("", parseCaptions("<html>"))
+    fun givesUpOnATranscriptThatNeverComes() {
+        var time = 0L
+        val video = Video("Soup", "Cook", "1 onion", hasCaptions = true, transcript = "")
+        val waiting = VideoWatcher { time }
+        assertFalse(waiting.isComplete(video))
+        time = 20_000
+        assertFalse(waiting.isComplete(video))
+        time = 31_000
+        assertTrue(waiting.isComplete(video))
+
+        val silent = VideoWatcher { time }
+        val looks = List(3) { silent.isComplete(video.copy(hasCaptions = false)) }
+        assertEquals(listOf(false, false, true), looks)
     }
 }

@@ -12,9 +12,12 @@ import app.recipekeeper.data.Course
 import app.recipekeeper.data.Recipe
 import app.recipekeeper.importer.ClaudeRecipeReader
 import app.recipekeeper.importer.ImportException
+import app.recipekeeper.importer.ImportedRecipe
 import app.recipekeeper.importer.RecipeImporter
+import app.recipekeeper.importer.Video
 import app.recipekeeper.importer.firstUrl
 import app.recipekeeper.importer.isLink
+import app.recipekeeper.importer.youTubeId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.SharingStarted
@@ -28,6 +31,8 @@ import java.io.IOException
 sealed interface ImportState {
     data object Idle : ImportState
     data class Working(val status: String) : ImportState
+    /** The Add screen is showing the video's page to read its transcript. */
+    data class OpeningVideo(val id: String) : ImportState
     data class Failed(val message: String) : ImportState
 
     /** The recipe is in the form, ready to be checked. */
@@ -115,13 +120,31 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun importText() {
         val input = addText.trim()
-        import { reader, progress ->
-            val importer = RecipeImporter(reader, WebSettings.getDefaultUserAgent(app))
-            val result = if (isLink(input)) importer.fromLink(firstUrl(input)!!, progress) else importer.fromText(input, progress)
-            // A page's picture is a bonus, so one that can't be decoded is skipped.
-            val photo = result.image?.let { try { images.save(it) } catch (_: IOException) { null } }
-            result.recipe.copy(photo = photo)
+        val link = if (isLink(input)) firstUrl(input) else null
+        val videoId = link?.let(::youTubeId)
+        when {
+            videoId != null -> importState = ImportState.OpeningVideo(videoId)
+            link != null -> importWith { fromPage(link, it) }
+            else -> importWith { fromText(input, it) }
         }
+    }
+
+    /** Continues [importText] once the video's page has been read. */
+    fun importVideo(video: Video) {
+        if (importState !is ImportState.OpeningVideo) return
+        val link = firstUrl(addText) ?: return
+        importWith { fromVideo(video, link, it) }
+    }
+
+    fun videoUnreachable() {
+        importState = ImportState.Failed("Couldn't open YouTube. Check your internet connection.")
+    }
+
+    private fun importWith(read: RecipeImporter.(progress: (String) -> Unit) -> ImportedRecipe) = import { reader, progress ->
+        val result = RecipeImporter(reader, WebSettings.getDefaultUserAgent(app)).read(progress)
+        // A page's picture is a bonus, so one that can't be decoded is skipped.
+        val photo = result.image?.let { try { images.save(it) } catch (_: IOException) { null } }
+        result.recipe.copy(photo = photo)
     }
 
     fun importPhotos() {

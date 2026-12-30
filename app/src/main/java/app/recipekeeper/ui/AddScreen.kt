@@ -27,6 +27,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -48,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import app.recipekeeper.ImportState
 import app.recipekeeper.R
+import app.recipekeeper.importer.Video
 import coil3.compose.AsyncImage
 import java.io.File
 
@@ -63,6 +65,8 @@ fun AddScreen(
     onPhotosChange: (List<Uri>) -> Unit,
     onReadText: () -> Unit,
     onReadPhotos: () -> Unit,
+    onVideoRead: (Video) -> Unit,
+    onVideoUnreachable: () -> Unit,
     onCancel: () -> Unit,
     onWriteYourself: () -> Unit,
     onSettings: () -> Unit,
@@ -72,6 +76,11 @@ fun AddScreen(
         if (state is ImportState.Working) {
             BackHandler(onBack = onCancel)
             Working(state.status, onCancel, Modifier.padding(padding))
+            return@Scaffold
+        }
+        if (state is ImportState.OpeningVideo) {
+            BackHandler(onBack = onCancel)
+            OpeningVideo(state.id, onVideoRead, onVideoUnreachable, onCancel, Modifier.padding(padding))
             return@Scaffold
         }
         Box(Modifier.fillMaxSize().padding(padding).imePadding(), contentAlignment = Alignment.TopCenter) {
@@ -170,6 +179,27 @@ private fun PhotoPicker(photos: List<Uri>, onChange: (List<Uri>) -> Unit) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun OpeningVideo(
+    id: String,
+    onRead: (Video) -> Unit,
+    onUnreachable: () -> Unit,
+    onCancel: () -> Unit,
+    modifier: Modifier,
+) {
+    Column(
+        modifier.fillMaxSize().padding(20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text("Reading the video's transcript…", style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+        LinearProgressIndicator(Modifier.fillMaxWidth())
+        Text("If YouTube asks you something, answer it below and the app will carry on.", textAlign = TextAlign.Center)
+        VideoReader(watchPage(id), onRead, onUnreachable, Modifier.fillMaxWidth().weight(1f))
+        TextButton(onCancel) { Text("Cancel") }
     }
 }
 
