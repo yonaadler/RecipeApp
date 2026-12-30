@@ -118,6 +118,8 @@ fun RecipeKeeperNavigation(viewModel: AppViewModel, openAdd: Boolean, onAddOpene
                 onPhotosChange = { viewModel.addPhotos = it },
                 onReadText = viewModel::importText,
                 onReadPhotos = viewModel::importPhotos,
+                onVideoRead = viewModel::importVideo,
+                onVideoUnreachable = viewModel::videoUnreachable,
                 onCancel = viewModel::resetImport,
                 onWriteYourself = {
                     viewModel.startEditing()

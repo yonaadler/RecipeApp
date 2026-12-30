@@ -1,13 +1,8 @@
 package app.recipekeeper.importer
 
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.decodeFromJsonElement
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
-
-private val json = Json { ignoreUnknownKeys = true }
 
 /** Returns the video's id, or null when [url] is not a YouTube video. */
 fun youTubeId(url: String): String? {
@@ -26,75 +21,42 @@ fun youTubeId(url: String): String? {
     return id?.takeIf { Regex("[\\w-]{11}").matches(it) }
 }
 
-data class VideoPage(val title: String, val channel: String, val description: String, val captionsUrl: String?)
+/** What YouTube's watch page says about a video. [transcript] is empty until the page has shown it. */
+@Serializable
+data class Video(
+    val title: String,
+    val channel: String,
+    val description: String,
+    val hasCaptions: Boolean,
+    val transcript: String,
+)
 
-/** Reads the video's details from the data that YouTube's own watch page carries. */
-fun parseVideoPage(html: String): VideoPage? {
-    val marker = Regex("ytInitialPlayerResponse\\s*=\\s*\\{").find(html) ?: return null
-    val objectText = balancedObject(html, marker.range.last) ?: return null
-    val response = try {
-        json.decodeFromJsonElement<PlayerResponse>(json.decodeFromString<JsonObject>(objectText))
-    } catch (_: SerializationException) {
-        return null
-    }
-    val details = response.videoDetails ?: return null
-    val tracks = response.captions?.playerCaptionsTracklistRenderer?.captionTracks.orEmpty()
-    // Captions written by a person beat automatic ones.
-    val track = tracks.firstOrNull { it.kind != "asr" } ?: tracks.firstOrNull()
-    return VideoPage(details.title, details.author, details.shortDescription, track?.baseUrl)
-}
+/** Reads the answer of `res/raw/read_video.js`, which is null until the video's details are there. */
+fun parseVideo(json: String): Video? = Json.decodeFromString<Video?>(json)
 
-/** Joins the words of a caption file in YouTube's "json3" format. Empty when there are none. */
-fun parseCaptions(body: String): String {
-    if (body.isBlank()) return ""
-    val captions = try {
-        json.decodeFromString<Captions>(body)
-    } catch (_: SerializationException) {
-        return ""
-    }
-    return captions.events.joinToString(" ") { event -> event.segs.joinToString("") { it.utf8 } }
-        .replace(Regex("\\s+"), " ").trim()
-}
+/**
+ * Decides from repeated looks at the watch page when there is nothing more to wait for. The page
+ * fills in bit by bit, so one look is never enough. Call [isComplete] once per look.
+ */
+class VideoWatcher(private val now: () -> Long) {
+    private var last: Video? = null
+    private var sameLooks = 0
+    private var firstSeen = 0L
 
-/** Returns the JSON object that starts at [start], ignoring braces inside strings. */
-private fun balancedObject(text: String, start: Int): String? {
-    var depth = 0
-    var inString = false
-    var i = start
-    while (i < text.length) {
-        when (val c = text[i]) {
-            '\\' -> if (inString) i++
-            '"' -> inString = !inString
-            '{', '}' -> if (!inString) {
-                depth += if (c == '{') 1 else -1
-                if (depth == 0) return text.substring(start, i + 1)
-            }
+    fun isComplete(video: Video?): Boolean {
+        if (video == null) return false
+        if (last == null) firstSeen = now()
+        sameLooks = if (video == last) sameLooks + 1 else 0
+        last = video
+        return when {
+            video.transcript.isNotEmpty() -> sameLooks >= 1
+            !video.hasCaptions -> sameLooks >= 2
+            // The description alone may still hold the recipe.
+            else -> now() - firstSeen > TRANSCRIPT_WAIT_MS
         }
-        i++
     }
-    return null
+
+    private companion object {
+        const val TRANSCRIPT_WAIT_MS = 30_000
+    }
 }
-
-@Serializable
-private data class PlayerResponse(val videoDetails: VideoDetails? = null, val captions: CaptionInfo? = null)
-
-@Serializable
-private data class VideoDetails(val title: String = "", val author: String = "", val shortDescription: String = "")
-
-@Serializable
-private data class CaptionInfo(val playerCaptionsTracklistRenderer: TrackList? = null)
-
-@Serializable
-private data class TrackList(val captionTracks: List<CaptionTrack> = emptyList())
-
-@Serializable
-private data class CaptionTrack(val baseUrl: String, val kind: String? = null)
-
-@Serializable
-private data class Captions(val events: List<CaptionEvent> = emptyList())
-
-@Serializable
-private data class CaptionEvent(val segs: List<CaptionSegment> = emptyList())
-
-@Serializable
-private data class CaptionSegment(val utf8: String = "")

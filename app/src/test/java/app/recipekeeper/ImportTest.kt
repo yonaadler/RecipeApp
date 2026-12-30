@@ -4,6 +4,7 @@ import app.recipekeeper.data.Course
 import app.recipekeeper.importer.ClaudeRecipeReader
 import app.recipekeeper.importer.ImportException
 import app.recipekeeper.importer.RecipeImporter
+import app.recipekeeper.importer.Video
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -28,7 +29,7 @@ class ImportTest {
         server.start()
         val base = server.url("/").toString().removeSuffix("/")
         reader = ClaudeRecipeReader("test-key", base)
-        importer = RecipeImporter(reader, "test-agent", base)
+        importer = RecipeImporter(reader, "test-agent")
     }
 
     @After
@@ -59,7 +60,7 @@ class ImportTest {
         server.enqueue(FakeClaude.reply(FakeClaude.SOUP))
         val url = server.url("/soup").toString()
         val statuses = mutableListOf<String>()
-        val imported = importer.fromLink(url) { statuses += it }
+        val imported = importer.fromPage(url) { statuses += it }
 
         assertEquals(url, imported.recipe.sourceUrl)
         assertEquals(2, statuses.size)
@@ -70,24 +71,15 @@ class ImportTest {
     @Test
     fun followsTheRecipeLinkBelowAVideo() {
         val link = server.url("/written").toString()
-        val captions = server.url("/captions?lang=en").toString()
-        server.enqueue(
-            MockResponse().setBody(
-                """ytInitialPlayerResponse = {"videoDetails":{"title":"Soup","shortDescription":"Recipe: $link"},
-                "captions":{"playerCaptionsTracklistRenderer":{"captionTracks":[{"baseUrl":"$captions"}]}}};""",
-            ),
-        )
-        server.enqueue(MockResponse().setBody("""{"events":[{"segs":[{"utf8":"hello cooks"}]}]}"""))
+        val video = Video("Soup", "Cook", "Recipe: $link", hasCaptions = true, transcript = "hello cooks")
         server.enqueue(FakeClaude.reply(FakeClaude.notFound(link)))
         server.enqueue(MockResponse().setBody("<p>4 onions</p>"))
         server.enqueue(FakeClaude.reply(FakeClaude.SOUP))
 
-        val imported = importer.fromLink("https://youtu.be/abcDEF_12-3") {}
+        val imported = importer.fromVideo(video, "https://youtu.be/abcDEF_12-3") {}
 
         assertEquals("Onion Soup", imported.recipe.title)
         assertEquals("https://youtu.be/abcDEF_12-3", imported.recipe.sourceUrl)
-        assertEquals("/watch?v=abcDEF_12-3&hl=en", server.takeRequest().path)
-        assertEquals("/captions?lang=en&fmt=json3", server.takeRequest().path)
         assertTrue("hello cooks" in server.takeRequest().body.readUtf8())
         assertEquals("/written", server.takeRequest().path)
     }
@@ -105,7 +97,7 @@ class ImportTest {
         server.enqueue(FakeClaude.reply(FakeClaude.notFound()))
         assertMessage("only links") { importer.fromText("hello") {} }
         server.enqueue(MockResponse().setResponseCode(403))
-        assertMessage("error 403") { importer.fromLink(server.url("/blocked").toString()) {} }
+        assertMessage("error 403") { importer.fromPage(server.url("/blocked").toString()) {} }
     }
 
     private fun assertMessage(part: String, action: () -> Unit) {
