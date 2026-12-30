@@ -28,7 +28,7 @@ class AppTest {
 
     @Test
     fun recipeCanBeWrittenOpenedAndDeleted() {
-        compose.onNodeWithText("Add recipe").performClick()
+        compose.onNodeWithContentDescription("Add recipe").performClick()
         compose.onNodeWithText("Write it myself").performScrollTo().performClick()
         compose.onNodeWithText("Title").performTextInput("Onion Soup")
         compose.onNodeWithText("Total time").performScrollTo().performTextInput("50 min")

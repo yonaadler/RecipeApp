@@ -63,7 +63,8 @@ fun MenuScreen(recipes: List<Recipe>?, onOpen: (Long) -> Unit, onAdd: () -> Unit
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = onAdd,
-                icon = { Icon(painterResource(R.drawable.ic_add), contentDescription = null) },
+                // The label goes on the icon because this button hides its text from screen readers.
+                icon = { Icon(painterResource(R.drawable.ic_add), contentDescription = "Add recipe") },
                 text = { Text("Add recipe") },
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
