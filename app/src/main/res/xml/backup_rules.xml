@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Recipes only. Photos could pass Android's 25 MB limit, which would stop the whole backup,
+     and the API key must never leave the phone. -->
+<full-backup-content>
+    <include domain="database" path="." />
+</full-backup-content>
