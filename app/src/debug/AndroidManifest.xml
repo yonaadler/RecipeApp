@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Lets the tests talk to a stand-in server on the device itself. -->
+    <application android:usesCleartextTraffic="true" />
+</manifest>
