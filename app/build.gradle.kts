@@ -16,7 +16,9 @@ val signing = Properties().apply {
 
 android {
     namespace = "app.recipekeeper"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
 
     defaultConfig {
         applicationId = "app.recipekeeper"
